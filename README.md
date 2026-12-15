@@ -17,10 +17,6 @@
 
 <br>
 
-<a href="https://github.com/sponsors/artiik373"><img src="assets/donate/github.svg" height="40" alt="Sponsor on GitHub"></a>
-&nbsp;
-<a href="https://www.paypal.com/donate/?hosted_button_id=6JDA4WJHY9Y58"><img src="assets/donate/paypal.svg" height="40" alt="Donate on PayPal"></a>
-
 </div>
 
 ---
