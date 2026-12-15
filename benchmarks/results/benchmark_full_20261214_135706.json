@@ -1,0 +1,132 @@
+[
+  {
+    "category": "short",
+    "label": "Короткий (50 tok): Привіт, як справи?",
+    "prompt_tokens": 29,
+    "completion_tokens": 50,
+    "time": 2.6804347038269043,
+    "tok/s": 18.653690734795408,
+    "prompt_tok/s": 10.819140626181337,
+    "success": true
+  },
+  {
+    "category": "short",
+    "label": "Короткий (80 tok): Що таке Python?",
+    "prompt_tokens": 27,
+    "completion_tokens": 80,
+    "time": 2.7478482723236084,
+    "tok/s": 29.113688992861018,
+    "prompt_tok/s": 9.825870035090594,
+    "success": true
+  },
+  {
+    "category": "short",
+    "label": "Короткий (100 tok): Напиши вірш про kosmos",
+    "prompt_tokens": 30,
+    "completion_tokens": 100,
+    "time": 3.003328323364258,
+    "tok/s": 33.29639294580432,
+    "prompt_tok/s": 9.988917883741298,
+    "success": true
+  },
+  {
+    "category": "short",
+    "label": "Короткий (100 tok): Поясни що таке AI",
+    "prompt_tokens": 28,
+    "completion_tokens": 100,
+    "time": 2.8708674907684326,
+    "tok/s": 34.83267699451828,
+    "prompt_tok/s": 9.753149558465118,
+    "success": true
+  },
+  {
+    "category": "short",
+    "label": "Короткий (30 tok): 1+1=?",
+    "prompt_tokens": 25,
+    "completion_tokens": 30,
+    "time": 1.5071892738342285,
+    "tok/s": 19.904600252150956,
+    "prompt_tok/s": 16.587166876792462,
+    "success": true
+  },
+  {
+    "category": "medium",
+    "label": "Середній контекст",
+    "prompt_tokens": 426,
+    "completion_tokens": 200,
+    "time": 6.493014812469482,
+    "tok/s": 30.802332318095264,
+    "prompt_tok/s": 65.6089678375429,
+    "success": true
+  },
+  {
+    "category": "long",
+    "label": "Довгий контекст",
+    "prompt_tokens": 1111,
+    "completion_tokens": 150,
+    "time": 6.114069223403931,
+    "tok/s": 24.533578950303312,
+    "prompt_tok/s": 181.71204142524655,
+    "success": true
+  },
+  {
+    "category": "completion_len",
+    "label": "Short completion (50 tok)",
+    "prompt_tokens": 44,
+    "completion_tokens": 50,
+    "time": 1.8000237941741943,
+    "tok/s": 27.777410588585436,
+    "prompt_tok/s": 24.444121317955187,
+    "success": true
+  },
+  {
+    "category": "completion_len",
+    "label": "Medium completion (150 tok)",
+    "prompt_tokens": 44,
+    "completion_tokens": 150,
+    "time": 2.9689831733703613,
+    "tok/s": 50.52234763247965,
+    "prompt_tok/s": 14.819888638860698,
+    "success": true
+  },
+  {
+    "category": "completion_len",
+    "label": "Long completion (300 tok)",
+    "prompt_tokens": 44,
+    "completion_tokens": 300,
+    "time": 5.788531064987183,
+    "tok/s": 51.82662002361808,
+    "prompt_tok/s": 7.601237603463985,
+    "success": true
+  },
+  {
+    "category": "temperature",
+    "label": "Temp 0.1",
+    "prompt_tokens": 32,
+    "completion_tokens": 100,
+    "time": 2.768301486968994,
+    "tok/s": 36.12323313436852,
+    "prompt_tok/s": 11.559434602997925,
+    "success": true
+  },
+  {
+    "category": "temperature",
+    "label": "Temp 0.7",
+    "prompt_tokens": 32,
+    "completion_tokens": 100,
+    "time": 1.7527689933776855,
+    "tok/s": 57.05258387033326,
+    "prompt_tok/s": 18.25682683850664,
+    "success": true
+  },
+  {
+    "category": "temperature",
+    "label": "Temp 1.0",
+    "prompt_tokens": 32,
+    "completion_tokens": 100,
+    "time": 1.853440523147583,
+    "tok/s": 53.95371405292046,
+    "prompt_tok/s": 17.26518849693455,
+    "success": true
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "test": "self_analysis_code",
+    "success": true,
+    "content": "Нижче — повний розбір коду за категоріями. Найважливіші проблеми: **`s.reverse()` не існує для `str`**, **`find_max` ламається на негативних числах**, **`calculate_average` падає на порожньому списку**.\n\n---\n\n## 1. `calculate_average(numbers)`\n\n### 1.1. Порожній список → `ZeroDivisionError`\n\n**Що не так:**\n\n```python\nreturn total / len(numbers)\n```\n\nЯкщо `numbers = []`, то `len(numbers) == 0`.\n\n**Чому це проблема:**\n\n```python\ncalculate_average([])  # ZeroDivisionError: division by zero\n```\n\nЦе типовий edge case. Функція не визначає, що робити з порожніми даними.\n\n**Як виправити:**\n\nОдин із варіантів — явно кидати зрозумілий виняток:\n\n```python\ndef calculate_average(numbers):\n    if not numbers:\n        raise ValueError(\"Cannot calculate average of an empty sequence\")\n    return sum(numbers) / len(numbers)\n```\n\nАбо повертати `None` / `0`, але тоді це треба задокументувати. Для математичного середнього краще саме `ValueError`.\n\n---\n\n### 1.2. Індексний цикл замість ітерації\n\n**Що не так:**\n\n```python\nfor i in range(len(numbers)):\n    total += numbers[i]\n```\n\n**Чому це проблема:**\n\n- Менш ідіоматично для Python.\n- Повільніше, ніж `sum(numbers)`.\n- Працює лише з об’єк",
+    "tokens": 800,
+    "time": 18.47206473350525,
+    "tok/s": 43.30863991337867
+  },
+  {
+    "test": "self_analysis_logic",
+    "success": true,
+    "content": "У наведеному міркуванні є класична помилка — **плутанина між перестановками (розміщеннями) та комбінаціями**.\n\nДавайте проаналізуємо кожен крок окремо.\n\n### Покроковий аналіз\n\n**Крок 1:** *«Щоб знайти кількість способів вибрати 3 книги з 10...»*\n✅ **Правильно.**_meta поставити мету зрозуміло. Ключове слово тут — **«вибрати»**. Це означає, що нас цікавить лише склад набору (наприклад, книги А, Б і В), а не те, у якому порядку ми їх тримаємо. Порядок **не має значення**.\n\n**Крок 2:** *«...ми використовуємо перестановки...»*\n❌ **ПОМИЛКА.** Оскільки порядок не має значення, використовувати формулу перестановок (точніше, розміщень) — неправильно. Формула $P(10,3)$ рахує варіанти, де книга А на першому місці, Б на другому — це відрізняється від Б на першому і А на другому. Але для простої",
+    "tokens": 600,
+    "time": 11.896258115768433,
+    "tok/s": 50.43602737609593
+  },
+  {
+    "test": "complex_generation_algorithm",
+    "success": true,
+    "content": "Ось реалізація алгоритму Дейкстри з усіма вашими вимогами. Код написаний українською мовою з детальними коментарями.\n\n```python\nimport heapq\n\ndef dijkstra(graph, start, target):\n    \"\"\"\n    Знаходить найкоротший шлях від вершини start до вершини target у зваженому графі.\n    \n    :param graph: словник вигляду {вершина: {суміжна: вага}}\n    :param start: початкова вершина\n    :param target: цільова вершина\n    :return: кортеж (довжина_шляху, список_вершин_шляху)\n    :raises ValueError: якщо в графі є від'ємні ваги\n    \"\"\"\n    \n    # --- Крок 1: Валідація вхідних даних (перевірка на від'ємні ваги) ---\n    # Алгоритм Дейкстри коректно працює лише з невід'ємними вагами.\n    # Якщо є від'ємні ваги, слід використовувати алгоритм Беллмана-Форда.\n    for u, neighbors in graph.items():\n        for v, weight in neighbors.items():\n            if weight < 0:\n                raise ValueError(\n                    f\"Алгоритм Дейкстри не підтримує від'ємні ваги! \"\n                    f\"Знайдено ребро ({u} -> {v}) з вагою {weight}.\"\n                )\n\n    # Перевірка наявності вершин у графі\n    if start not in graph or target not in graph:\n        # Додамо вершини, якщо їх немає в ключах, але вони можуть бути сусідами\n        all_vertices = set(graph.keys())\n        for neighbors in graph.values():\n            all_vertices.update(neighbors.keys())\n        \n        if start not in all_vertices or target not in all_vertices:\n            return float('inf'), []\n\n    # --- Крок 2: Ініціалізація структур даних ---\n    # dist[v] - поточна най",
+    "tokens": 1000,
+    "time": 20.099316835403442,
+    "tok/s": 49.752934798190495
+  },
+  {
+    "test": "self_analysis_answer",
+    "success": true,
+    "content": "- **Types of recursion (Види рекурсії):** Tail recursion, mutual recursion, structural recursion (for trees/graphs).\n- **Comparison with iteration (Порівняння з ітерацією):** Recursion isn't the *only* or always the *best* way to compute a factorial. A `for` loop does it too, often more efficiently in languages without TCO (Tail Call Optimization).\n- **Constraints / Risks (Обмеження та ризики):** Stack overflow (переповнення стеку), performance overhead (накладні витрати на виклики функцій).\n\n**3. Які є недоліки в поясненні (Drawbacks in the explanation):**\n- **Таологічність / Неповнота (Tautology/Incompleteness):** Saying \"recursion is when a function calls itself\" is like saying \"a ladder is a thing with steps\". It defines the mechanism but not the *concept* (solving a problem by reducing it to smaller instances of the same problem).\n- **Звуження корисності (Narrow utility):** \"Це корисно для обчислення факторіалу\" makes it sound like recursion is a niche trick for math, rather than a fundamental paradigm for traversing trees, graphs, parsing, divide-and-conquer (quicksort, mergesort), etc.\n- **Відсутність коду/контексту:** The mathematical notation `n! = n * (n-1)!` is given, but it's not translated into a programming construct showing *where* the function calls itself and *where* the base case lives.",
+    "tokens": 700,
+    "time": 14.220401763916016,
+    "tok/s": 49.225050854486824
+  },
+  {
+    "test": "long_generation_analysis",
+    "success": true,
+    "content": "**Детальний аналіз архітектури Transformer для початківця**\n\n---\n\n### 1. Вступ: що таке Transformer і навіщо він\n\nTransformer — це архітектура нейронної мережі, представлена у 2017 році у легендарній статті *«Attention Is All You Need»* авторства Еша Вавані та його колег. До її появи обробкою послідовностей (тексту, мовлення) займалися переважно рекурентні мережі (RNN) та їхні вдосконалені версії (LSTM, GRU). Вони читали текст суворо послідовно: слово за словом, зберігаючи «пам’ять» про попередні слова у прихованому стані. Проблема була в тому, що ця пам’ять швидко згасала на довгих реченнях, а навчання не можна було паралелізувати — процесор вимушено чекав на обробку слова №5, перш ніж взятися за слово №6.\n\nTransformer перевернув цю парадигму, повністю відмовившись від рекурсії. Його головна ідея — обробляти всю послідовність одночасно, використовуючи лише механізм **уваги (attention)**. Уявіть різницю: RNN читає книгу в темноті через вузьку щілину, намагаючись пам’ятати попередню сторінку, тоді як Transformer розкладає всю книгу на столі й миттєво бачить, як кожне слово пов’язане з усіма іншими. Саме ця паралельність дозволила навчати моделі на гігантських обсягах даних за лічені тижні.\n\nНавіщо це потрібно? Сьогодні Transformer є «двигуном» майже всіх сучасних систем штучного інтелекту — від ChatGPT і Claude до систем перекладу та генерації зображень (Stable Diffusion теж використовує увагу).",
+    "tokens": 2000,
+    "time": 39.49741578102112,
+    "tok/s": 50.63622417953275
+  }
+]

@@ -1,0 +1,39 @@
+# Build artifacts
+build/
+bin/
+*.o
+*.so
+*.a
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Models (too large for git)
+*.basalt
+*.gguf
+models/
+
+# Temporary files
+*.tmp
+*.bak
+.cache/
