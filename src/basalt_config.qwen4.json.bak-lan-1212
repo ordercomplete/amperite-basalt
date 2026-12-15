@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "models": [
+    {
+      "model": "/home/antonio/basalt/models/Qwen4-35B-A3B-NVFP4.basalt",
+      "gpu": "1",
+      "kv": "int8"
+    }
+  ],
+  "engine": {
+    "expert-cache": "auto",
+    "resident-experts": true,
+    "max-context": 524288,
+    "vram-reserve-mib": 700
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8088
+  }
+}

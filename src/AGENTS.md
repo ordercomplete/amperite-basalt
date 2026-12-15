@@ -1,0 +1,28 @@
+# AGENTS.md
+
+Amperite is a local inference engine for large mixture-of-experts models (Hy4-flash, Qwen3.8-Flash-Next), built for NVIDIA Ampere (sm_86) only, on Linux and Windows x64. It runs on one GPU, optionally with a second GPU as a peer expert tier, and system RAM holding the rest. It is a fork of Adamant (MIT, sm_89), which forks Basalt (MIT), which forks Strata (MIT): the C++/CUDA engine is in `src/` and `include/`, each model's own code under `src/models/<model>`, and the Python server with an OpenAI- and Anthropic-compatible API is in `serve/`.
+
+## Working rules
+
+`CONTRIBUTING.md` sets the project scope (CUDA on Ampere) and what every change must include (parity test, profile, quality check). It applies to agents too.
+
+- **Design the end state first.** Before writing code, design the architecture properly and read similar code. If a model already implements the feature, reuse that logic or make it shared. Do not propose features or improvements before testing them and checking the architecture.
+- **Flag odd numbers.** Sanity-check every result before reporting it (size against speed, run-to-run spread, earlier numbers) and report anything odd with its suspected cause.
+- **Read before answering.** Check the code, docs and existing results before stating a fact about the engine.
+- **Commits:** small and logical, message style `area: what it does`. Never amend and never force-push; always make new commits.
+- **Platform code:** engine code never names an OS or a compiler. No `_WIN32`, `_MSC_VER`, `__linux__`, `<windows.h>`, `<sys/mman.h>`, `<unistd.h>` or raw OS calls (mmap, pread, pthread, fork/exec, dlopen, /proc, /sys) outside `src/platform/` and `include/basalt/platform/`. A missing seam is added there with a Linux and a Windows body; the Linux body is the code you would have written anyway. `tools/check_platform_boundary.sh` enforces it.
+- **Log lines:** every engine stderr line goes through `include/basalt/log.hpp` with its real level (`info`, `warn`, `error`); never `fprintf(stderr, ...)`. Do not change the text of lines the server parses. `tools/check_stderr_logging.sh` enforces it. Engine and server log lines are terse facts (what was decided, its value, at most the flag to change it), not prose explanations.
+- **Code comments:** brief and stateless. Say what the code does and why. No hardware names, measured numbers, dates or history in comments.
+- **Don't push or publish anywhere** (GitHub, HF, any remote) without the maintainer's approval.
+- **Don't write tools nobody asked for.**
+- **No shims for removed things.** A removed or renamed flag, option, field or code path is simply gone: no alias, no fallback, no "was retired" message or list. The normal unknown-flag error covers it.
+- **Linux and Windows are both supported; Linux is where we test, and CI compiles and CPU-tests Windows.** Changes must not remove the platform seams (`src/platform/`, CMake `if(WIN32)`); see `CONTRIBUTING.md` and `docs/platforms.md`.
+- **Headline benchmark numbers come from the maintainer's own runs.** Agent benches are development A/Bs only. Label every number with its GPU power limit.
+- **Quality gate:** PPL/KLD against the BF16 reference (`docs/precision/quality.md#the-bf16-reference`), through the decode path (`basalt-bench --kld`; `--quality` is the conversation suite). Byte identity with old output is not required, but say whenever numerics change. Bitwise-neutral refactors need only the greedy-identity check.
+- **Keep `docs/precision/` current.** Any engine change that can alter precision (weight formats, activation or accumulation types, KV/state formats, reduction order, decode or MTP paths) updates the page that covers it in the same change, with fresh numbers where it quotes them. The port's changes against upstream and its open measurements are in `docs/precision/ampere.md`.
+- **Conversion plans & dropped experiments:** Active conversion plans, target budgets, and dropped experiments live in `research_notes/` (e.g. `plan-iq3-pack.md`, `two-stream-result.md`) and `docs/precision/qwen38-flash-next.md`. Check them before changing converter defaults or budgets.
+- **Docs:** no file over 300 lines; split a longer topic into a folder of files; keep docs short, stateless and free of duplication.
+- **Docs are English only.** There is no translated mirror to keep.
+- **The engine's own kernels are the reference.** Parity tests compare a changed kernel against the current one and against a plain CPU reference; Strata's original kernels are not kept as oracles. Every new kernel gets a parity test (random inputs + real geometry) and a microbench line.
+- **Ampere target:** `include/basalt/cuda_target.hpp` is the only place the compute capability is decided (sm_86 only). Hopper and Blackwell paths (thread-block clusters, distributed shared memory, tensor maps, programmatic dependent launch, native FP4/FP8 block-scaled MMA) are not carried; an upstream merge ports them to sm_86 or leaves them out. See `docs/precision/ampere.md`.
+- **Upstream merges:** Basalt is merged in as a whole line (`merge: upstream basalt X line ...`); models and paths that cannot run on sm_86 (deepseek41, qwen35, the sm_120a targets) stay out.

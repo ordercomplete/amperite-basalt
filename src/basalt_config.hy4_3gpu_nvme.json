@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "models": [
+    {
+      "model": "/media/antonio/ComfyUI/basalt-models/Hy4-flash-NVFP4.basalt",
+      "gpu": "1,0,2",
+      "gpu-mode": "peer",
+      "kv": "fp8",
+      "vision": "dynamic",
+      "max-context": 262144,
+      "expert-cache": "auto",
+      "vram-reserve-mib": 700,
+      "peer-reserve-mib": 600
+    }
+  ],
+  "engine": {
+    "resident-experts": true,
+    "resident-budget-gib": 64,
+    "ram-reserve-mib": 8192,
+    "conversation-cache-min-free-mib": 6144,
+    "conversation-cache-mib": 8192
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8095
+  }
+}

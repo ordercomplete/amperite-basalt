@@ -1,0 +1,5 @@
+{
+  "context": 262144,
+  "gpu": "1,2",
+  "flash_attn": true
+}

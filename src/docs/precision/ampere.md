@@ -1,0 +1,245 @@
+# Ampere execution and validation
+
+Amperite targets Ampere (sm_86) only. The paths below replace upstream's Hopper and Blackwell
+instructions with what sm_86 has. Upstream measurements in [qwen38-flash-next.md](qwen38-flash-next.md) and the pages
+beside it are not Amperite results.
+
+## Targets
+
+`include/basalt/cuda_target.hpp` accepts compute capability 8.6 only; `CMAKE_CUDA_ARCHITECTURES` takes `86`, anything
+else is a configure error. `gpu "auto"` selects every visible sm_86 card; an explicit
+card of another capability stops the start. No kernel uses FP8 or FP4 tensor instructions (NVFP4 runs as integer MMQ),
+so no weight pack or KV format is excluded on 8.6 by design.
+
+Hy4-flash runs on an RTX 3090 (the README's measurements). Still open on Ampere:
+
+- Kernel parity tests of the ported cluster kernels (GDN window, `gdn_gating_proj`) against the CPU references.
+- Decode-path PPL/KLD against the BF16 reference (`basalt-bench --kld`) for Hy4-flash and Qwen3.8-Flash-Next.
+- Memcheck of the `cp.async` copy paths.
+- Fast paths gated on SM count and their fallback on smaller cards.
+
+Measurements in the table below that name a 450 W power limit were taken by upstream Adamant on an RTX 4090 (sm_89); they are not rerun on sm_86.
+
+## Execution changes
+
+| Operation | Amperite implementation | Numerical consequence requiring validation |
+|---|---|---|
+| MMQ prompt experts | Existing integer MMA tiles, without programmatic dependent launch; all configured formats retained | No arithmetic or tile-selection changes intended. Cross-device equality is not assumed. |
+| NVFP4 prompt experts | Integer MMQ at all prompt sizes, not native FP4 tensor instructions | Activations use MMQ's q8_1 rounding instead of E2M1/UE4M3 rounding for long prompts. This changes numerics relative to upstream's native FP4 path. Weight bytes remain in the same format. |
+| Dense tensor-core projections and QSA middle | Local async-copy staging and supported integer MMA instructions | Must compare scale application and reduction order to the reference and test token-width invariance. |
+| Fused hyper-connection read | Cooperative async copies replace tensor-map transfers; hc8 storage and the unfused implementation remain | Copy/layout equivalence and unchanged arithmetic are design intentions, not measured bitwise identity. Selecting this read instead of the unfused read can change numerics. |
+| Fused GDN recurrence and norm | Four column groups in one block, with local shared-memory exchange instead of distributed shared memory | Each rank's arithmetic and the order of norm partials are intended to match the reference. Requires output/state parity and synchronization validation. The separate recurrence/norm path remains. |
+| Persistent GDN middle | Not part of the Ampere implementation; projections, recurrence, and norm execute as separate kernels | Path selection and reduction order can differ from the upstream persistent path. Evaluate quality rather than assuming identity. |
+| Staged GPU expert rows | Cooperative async copies and block barriers replace bulk-copy completion barriers | Weight bytes and row-dot arithmetic are intended to remain unchanged. Validate stage reuse, tail work items, and peer execution. |
+| Grouped expert launches | Ordered stream launches replace dependent launches | The existing fused SwiGLU/q8_1 arithmetic remains; validate ordering and exact output. |
+| Scalar CPU quantizers and activation parity references | Host compilation disables multiply-add contraction | Q8_K rounds its product to fp32 before integer rounding, matching explicit-rounding SIMD and GPU kernels. This can change scalar quantization compared with a compiler-contracted build; validate exact ties and tiny activations. |
+| Weight prefetch | Per-cache-line prefetch replaces bulk prefetch | No model arithmetic changes intended. Profile independently; no speed claim is made. |
+| Native GR RMSNorm weight prefetch | Loads gamma values before the original input reduction for supported row widths, then uses them in the output pass; the input accumulation loop is unchanged | `native_gr_norm_parity` matches the previous kernel bitwise and compares against a double-precision CPU reference. Development A/B at 450 W: 2560 columns, baseline→prefetch 2.769→2.493 µs; 4096 columns, 2.615→2.683 µs. Results vary by width; no end-to-end speed claim. Technique follows NInfer Apache-2.0 commit `9954867a`; no source was copied. |
+| Native MMQ expert gather and output map | One grouped gather handles each native expert group after waits on its staged slots; identity row destinations are derived from expert bounds instead of a per-run iota buffer | Weight bytes and MMQ arithmetic are unchanged. Grouped/per-expert parity passed; IQ4_XS focused memcheck and racecheck reported zero errors and hazards. A deployed-pack memcheck completed a 511-token prefill and reached verify capture, then timed out without a sanitizer summary; it is incomplete. |
+| Shared expert gate/up MMVQ pair | One launch handles two same-format Q8_0 or Q6_K projections over the same Q8_1 inputs; each output uses the existing exact-layout MMVQ row and reduction code | CPU reference and focused GPU parity pass; final-binary deployed-pack greedy check passed 900 tokens across 3 requests. Pair eligibility is restricted to 2–8 columns, exact multi-column mode, and a shared stream; other calls keep the prior launches. One matched development A/B at 450 W used the deployed IQ4_XS pack, profile `c31d790a…`, 7,461 resident slots, CPU share 0.60, PCIe share 0.55, context 262144, int8 KV, spec 4, chunk 32768, seed 1: 4096-token prefill 2777.34→2775.68 ms; decode conversion 152.396→153.537 ms, struct 232.277→234.923 ms, prose 152.182→152.530 ms; struct verify window 17.197→17.003 ms and verify 14.096→13.905 ms (58.15→58.81 tokens/s). This is one development pair with mixed small changes; it does not establish a general speedup. Full-model memcheck is incomplete. BF16 quality comparison is pending because a usable BF16 reference run was unavailable. |
+
+### 0.3.1 paths
+
+- **Mixed gate/up layers** (`experts.layout` v7: UD-IQ1_S layer 18 is IQ2_S gate with IQ2_XXS up). Each half is decoded in its
+  own format by the same row code; the decode glue and the persistent peer kernel have mixed builds, the MMQ prompt slot is
+  padded to whole blocks of both types, and the CPU tier runs each half through its type's row kernel. Intended bitwise-equal
+  to the uniform kernels; `mixed_gu_parity` passed bitwise on sm_89 in upstream Adamant.
+- **Peer prompt share** (`prefill::PeerShare`). The second card computes its experts' prompt rows from staged group buffers
+  with the same MMQ formats and the same q8_1 activations the main card writes, then returns the rows. Intended bitwise-equal
+  to the main card's rows; upstream's `peer_share_parity` checks the gathered bytes. `peer_share_parity` and
+  `peer_experts_parity` need two GPUs and skip on one; not measured on Ampere. The FP4 streamed-chunk fallback is not
+  carried, so chunks at or above `stream_all_min()` stay on the primary.
+- **Glue-path formats** (Q5_K/Q6_K gate/up rows, IQ4_XS gate/up rows, (IQ3_S|IQ4_XS)/Q8_0 pairs). Same row dots and
+  accumulation order, fused launches only; `dec_moe_parity --kq` and `native_grouped_parity --glue` passed bitwise on sm_89 in upstream Adamant.
+- **Batch K/V streaming** (`kv_stream`'s segment resolve, `--kv-resident` with `--batch`). Same rows through a segment
+  cursor; `kv_stream_parity` passed on sm_89 in upstream Adamant.
+
+On the deployed IQ4_XS pack, 64 greedy tokens (prose ids, int8 KV, expert cache 700, swaps 0, one RTX 4090 at 450 W, upstream Adamant) were
+identical between the pre-merge build and this one.
+
+## Upstream Basalt 0.6.2 merge
+
+What the merge changes on sm_86. Numerics change on the paths marked so; none of them is measured on Ampere yet.
+
+| Path | Change | Numerics |
+|---|---|---|
+| Flash-Next EXL3 experts | Upstream's EXL3 format and kernels replace the earlier local EXL3 format ([EXL3 packs](exl3.md)). A pack built with the earlier format is refused; convert it again with `convert.py --exl3`. | Changed: upstream's mul1 trellis decode and Hadamard order. |
+| Hy4-flash Engram norm | The gate norm runs on the GPU (`engram_norm`) for E4M3 (type 43) and Q4_0 (type 2) rows, before the host computed it. `hy4flash_kernels_parity` compares both types with the host `engram_row`. | Changed: the GPU's fp32 reduction order. |
+| ERNIE-5.5, GLM-5.3 expert tiles | `expert_tile.cuh` decodes E2M1 and E4M3 in software (exact, table and half conversions) in place of the sm_100 `cvt` pairs; kernels build for sm_80 and up. | Intended exact; the tile parity tests are not run on sm_86. |
+| Bulk L2 prefetch (Inkling 2 glue, ERNIE-5.5) | One `prefetch.global.L2` per 128-byte line. | None. |
+| Qwen4exp persistent GDN middle (`mid_chain`) | Not carried (sm_90 only); the separate kernels run. | None against the earlier build. |
+| Inkling 2 window attention | Upstream's KV pool and `--kv nvfp4` are carried. The fused cluster window kernel is not: a window runs prepare, slices and merge. | `--kv nvfp4` is new; other formats unchanged. |
+| Inkling 2 batched drafter head | Upstream's int8 MMA head step replaces the local per-slot loop and its CUDA graphs. | Drafts may differ; the target verifies every token. |
+| Inkling 2 LoopCD and QSA indexer | Kept on upstream's memory plan: LoopCD's weak-coda buffers and the QSA state are counted in the plan. | Off by default; unchanged when off. |
+| Qwen4exp DFlash 2 drafter | Upstream's drafter (`--drafter dflash2`, `dflash2_tap`) replaces the local copy. | Drafts may differ; the target verifies every token. |
+| Qwen4exp 8-bit hyper-connection read (`hc8_gr`) | One CTA computes every stream's partials in turn in its own shared memory, in place of a cluster of one CTA per stream. | None against upstream: each stream's sums are the same operations in the same order. No parity run on sm_86 yet. |
+| Qwen4exp verify L2 prefetch, `qsa_qproj_half` | One `prefetch.global.L2` per 128-byte line; `qsa_qproj_half` is not used (it needs `dense_tc`). | None. |
+| Inkling 2 DFlash 2 drafter | Not carried: its products are FP4 block-scaled MMA. A pack with it is refused at load; DSpark packs run as before. | None. |
+| Flash-Next peer prompt share | No 767-row cap for NVFP4 packs: every card reads NVFP4 through MMQ, so a peer takes up to 2,559 rows. | None (placement of rows only). |
+
+## Upstream Basalt 0.7.1 merge
+
+What the merge changes on sm_86. None of it is measured on Ampere yet.
+
+| Path | Change | Numerics |
+|---|---|---|
+| Qwen4exp fused hyper-connection read (`hc_fused`) | The cp.async read stays; upstream's window tiling (up to 256 rows), its dependent-launch points and its combine of `c_parts` inside the read are ported. The int8-row and FP8 (`hc_fp8`) forms are not carried. | Changed: the sigmoid uses `expf`, and `c_parts` sums in the read's order. |
+| Qwen4exp `dense_tc` | Upstream's split of a projection into row tiles, staged with cp.async; the wide int8-row kernels stay off. | Intended exact (same tiles, same sums); no parity run on sm_86. |
+| Qwen4exp GDN prompt | Upstream's recurrence with the conv fused in, BF16 qkv and z rows. | Changed: BF16 activations into the recurrence. |
+| Qwen4exp DFlash 2 head | Upstream's int8 head top-k is added beside the local Q8_0 screen; the pack's head form selects it. | Drafts may differ; the target verifies every token. |
+| Qwen4exp `dense_i8` prompt products (`prefill::i8`) | A producer warp fills the same 128-byte-swizzled tiles with zero-filled `cp.async` and `mbarrier.test_wait`; TMA is gone. | None intended: the int8 MMA, its K order and the epilogue are unchanged; `i8_gemm_epilogue_test` matches a CPU reference bit for bit. |
+| Qwen4exp `hc_fp8` read, decode and verify (`hc_fp8_mix`) | CUDA-core kernels (combine and norm; down and inject in 8 K chunks summed in order; up and mix) replace the TMA and FP8-MMA chain; a verify window is one read. The fused 8-bit read (`hc_fused`) is off for these packs. | Changed: FP32 activations in place of E4M3 codes; `hc_fp8_mix_parity` is within 2.5e-6 of a double CPU reference, and a token's bits do not depend on its window. |
+| Qwen4exp `hc_fp8` prompt products | The E4M3 m16n8k32 product runs as two m16n8k16 f16 products on exactly converted codes (`e4m3_mma.cuh`), in the up-mix kernel and in a new 64x64 tile `fp8_a8_gemm_*`. | Changed sum order only (fp32 sums of exact products); `fp8_a8_gemm_test` is within 4e-6 of the sum of the products' magnitudes. |
+| Routed-expert tile kernels (`moe_tile`, `expert_tma.cuh`; the zero-doorbell verify graph's MoE tail) | The producer/consumer pipeline runs on sm_86: `mbarrier.test_wait` replaces `try_wait`, and the async-proxy fences are gone (plain `cp.async` is in the generic proxy). Before, the kernel trapped on sm_86 and a fully resident decode crashed. Not selected by default: `Verifier::tile_type` keeps sm_86 decode on the grouped kernels, which are faster here (RTX A5000, Qwen4-35B-A3B NVFP4, GPU clock locked at 1400 MHz, conv/struct/prose: 160/313/138 tok/s on the tiles, 180/354/152 grouped). `AMPERITE_TILE=1` selects the tiles. | None intended: the MMA and the sum order are unchanged; `moe_ffn_parity` passes. |
+| Qwen4exp staged expert share | Kept: upstream removed it. | None against the earlier build. |
+| Prompt FP4 experts and dense rows | Not carried (FP4 block-scaled MMA). | None against the earlier build. |
+
+## Upstream Basalt 0.7.3 merge
+
+Upstream commit `0d61bea7`. Nothing here is measured on Ampere yet, and no GPU parity test has run on this merge.
+
+| Path | Change | Numerics |
+|---|---|---|
+| Qwen4exp wide Q8_0 projections (`dense_sk_q8`) | New upstream; its sm_90 gate is lowered to sm_80 (int8 MMA and `cp.async` only). `dense_tc` launches it past eight tokens. | Intended exact (`dense_tc`'s sum order); `dense_tc_parity` covers it. |
+| Expert tiles (`expert_tile.cuh`) | Upstream split gate/up and down into per-item functions; the kernels keep the sm_80 gate. | None intended. |
+| NVFP4 experts on tiles, main and peer card | Upstream runs them on the tensor-core tiles in every tier, and on peer cards. Here both stay on the grouped kernels; `AMPERITE_TILE=1` selects the tiles. | None by default. With the switch, activations are f16 in place of q8_1. |
+| Staged GPU expert rows | A window can hold more entries per expert: the shared-memory kernel runs a group in tiles, as upstream's does. | None: every entry's rows are its own dot products. |
+| STQ-PAIR1 experts | New upstream format, carried in the EXL3 kernel twin and the grouped kernels. | New format; other formats unchanged. |
+| NVFP4 K/V verify and batch attention | Upstream's tensor-core NVFP4 attention (`qsa_dec_attn`), converted with the fp4_cvt fallback. | Changed for `--kv nvfp4` only. |
+| Hy4-flash Q8_0 dense projections and FP8 prompt attend | Upstream's `prefill::q8` products; the attend accumulates QK and PV in fp32. | Changed, as upstream. |
+| `hc_fp8` stream-route combine | Not carried: it speeds up the TMA kernel, while `sm_86` runs the CUDA-core `hc_fp8_mix` twin (which already handles `a.c_parts` via `Mode::Parts`). | None. |
+| `basalt-probe` | Removed upstream and here. | None. |
+
+## Qwen4exp packs kept as stored
+
+`python amperite/sm86/tools/convert/convert.py --exl3 DIR --as-stored --out PACK` packs a BF16-cored EXL3 checkpoint
+(`Qwen4-35B-A3B-RedShift-6bpw`) from its own files alone, every tensor in the form it stores it. The code is Amperite's
+own (twins in `amperite/sm86/`, tests in `amperite/tests/`). The kernel tests below pass on sm_86; the pack's KLD
+against BF16 is not measured yet.
+
+| Stage | Format |
+| --- | --- |
+| Routed experts | EXL3 mul1 as stored: gate and up K 5, down K 5 (K 6 on layers 22, 23, 26, 31, 38 and 39) |
+| Dense projections, router, hyper-connections, GDN, QSA, indexer, shared expert, PLE key/value | BF16 as stored |
+| Hyper-connections in decode | int8 copy (`hc8`) of the BF16 matrices, as for every pack |
+| Norms, GDN state tensors | F32: the BF16 values widened; norms with the "+1" folded in, GDN A as -exp(A_log) in double rounded to F32 |
+| PLE conv taps | BF16 as stored |
+| n-gram table (PLE) | FP8 E4M3 codes as stored, one scale (BF16, widened to F32) |
+| Output head, token embedding | BF16 as stored |
+| MTP drafter | BF16 as stored; experts' E4M3 codes as stored in F8_B128 blocks with their FP32 block scale |
+| Vision tower | BF16 matrices as stored; biases, norms and embeddings widened to F32 |
+| DFlash 2 drafter | None in the checkpoint; `convert.py --drafter DIR --into PACK` adds one (Q8_0 projections); the drafter reads the BF16 head |
+| Draft vocabulary | None (the checkpoint has none) |
+| KV cache | fp16 (default) or int8 |
+
+The GPU paths these formats take:
+
+| Path | Implementation | Numerics |
+|---|---|---|
+| BF16 projections, decode and verify (type 30) | Served from `gguf` as stored; `bf16_gemv_fp32_mmvf` reads the fp32 activation. The GDN window takes its unfused path so its gated norm stays fp32. Covers attention, GDN, QSA, shared expert, the drafter's projections and the head (whole or split). | No activation rounding (the quantized forms round the input to q8_1); fp32 sums. |
+| BF16 head, DFlash 2 drafter | The drafter's candidate logits read a BF16 head with `bf16_gemv_fp32_mmvf_multi` on the fp32 normed rows. | No activation rounding; drafts only, every output is verified. |
+| BF16 projections, prompt | `Gemm::bf16_x16` splits each fp16 activation row into BF16 high and low parts (their sum is the fp16 value exactly) and runs two BF16 GEMMs into one fp32 output. `prefill_bf16_x16_test` checks the split exhaustively and the real shapes against a double reference. | Exact operands; fp32 sums of two products. |
+| BF16 PLE conv taps | The conv kernels read BF16 words when `conv1d_bf16` is set. `ple_win_parity` checks every conv kernel on BF16 words against F16 words of the same values, bitwise. | Exact values. |
+| F8_E4M3 n-gram table (type 44) | Codes as stored, one FP32 scale (`per_layer_token_embd.scale`). `ple_f8_parity` (CPU) passes. | Exact decode. |
+| F8_B128 drafter experts (type 47) | 128 E4M3 codes and one FP32 scale per block (the 128 x 128 block's scale on each of its rows); MXFP8's dot order times the scale. `f8b128_expert_parity` checks it against a CPU reference and bitwise against MXFP8 on power-of-two scales. | Exact weights; q8_1 activations as for the other expert formats. |
+
+## Prompt memory and peer execution
+
+Integer MMQ sizes intermediate buffers for all routed rows. Large NVFP4 prompt
+chunks can therefore require substantially more scratch memory than the native
+FP4 implementation; automatic fitting may select a smaller chunk. Validate actual
+allocation sizes and long prompts rather than extrapolating from short fixtures.
+Only routed-only prompt chunks are shared with the peer; chunks at or above
+`stream_all_min()` stay on the primary. Both peer-exclusive streaming and ordinary
+peer placement require separate coverage on a second card.
+
+Prompt splitting retains its existing NVFP4 pack-eligibility check using weight
+metadata, independently of the removed execution API. Its inherited cost model
+and chunk thresholds have not been calibrated for integer MMQ on Ampere; neither
+split correctness nor its performance benefit has been established.
+
+## Upstream width-invariant prompt products
+
+Upstream pins one cuBLAS Lt algorithm per dense prompt product shape so a token's bits do not depend on the chunk
+width. On the RTX 3090 `prefill_width_test` finds rows that still differ between a 512-row run and narrower or wider
+runs for the 6144 x 2560 and 640 x 2560 shapes, in FP16 and BF16 (14 of 40 batches differ, worst |diff| 4.6e-4); the
+2560 x 6144 and 2560 x 2560 shapes match. Open: the cause per shape, and whether the Ampere heuristic
+offers no algorithm valid at every width.
+
+## Required evidence
+
+The [contribution requirements](../../CONTRIBUTING.md) apply, in particular the
+parity test every new or changed kernel needs. Existing kernel and prompt-path
+parity tests must pass against the current reference kernels and independent CPU
+references, including non-finite output rejection, model geometry, window widths,
+and token positions.
+
+Memory, race, initialization, and synchronization checks are required for changed
+copy and synchronization paths. Resource and graph-capture behavior must be
+verified on the target GPU, not inferred from a successful host test.
+
+The completed port requires decode-path PPL/KLD and top-1 agreement against the
+BF16 reference ([method](quality.md#the-bf16-reference)), plus prefill/long-context and
+MTP on/off checks. Report the exact
+model and fixture identities, pinned expert placement, reference provenance,
+configuration, and enforced GPU power limit with results. Do not treat the
+short quality fixture as coverage of every prompt path.
+
+The gate is not complete. Kernel parity and memory, race, initialization and
+synchronization checks passed on sm_89 in upstream Adamant; end-to-end quality results and performance
+claims have not been established. The development measurements taken so far, with
+their power limit and configuration, are in the [README](../../README.md#measured-on-ampere).
+
+## Inkling 2 Mini
+
+Upstream's Inkling 2 line, ported to sm_86:
+
+| Operation | Amperite implementation | Numerical consequence |
+|---|---|---|
+| Decode window attention | Preparation, slices and merge as three kernels (no thread-block clusters) | None: upstream's fused kernel computes the same arithmetic in the same order; `inkling2_kernels_parity` checks every window bitwise |
+| Decode attention kernels | Upstream's split, shared-KV MMA and INT8-cache kernels as they are; E4M3 codes through `cuda_fp8.h` (software conversion below compute capability 8.9) | None: the conversion is exact; the kernels replace Amperite's own window grouping and its tensor-core switch at 4,096 keys |
+| Prompt Q8_0 projections (`prefill::q8`) | 64x64 swizzled `cp.async` tiles with zero fill and `mbarrier.test_wait` replace TMA; upstream's 128x128 TMA tile is left out | None intended: the int8 MMA and its K order are unchanged; `inkling2_prompt_parity` passes |
+| Prompt NVFP4 experts | MMQ (q8_1 activations) instead of two FP4 terms on FP4 tensor cores | Changes prompt numerics; upstream measured MMQ at 0.00252 KLD against 0.00264 for its FP4 path (20 chunks) |
+| Prompt MXFP8 experts | Each k32 block's E4M3 codes as f16 (exact) through two m16n8k16 f16 products, fp32 sums times the UE8M0 scales | Changes prompt numerics (the scales apply after each block's fp32 sum); `moe_mxfp8_test` passes against a double CPU reference |
+| DSpark window products (`window_gemm`) | E4M3/E2M1 codes decoded in integer arithmetic, `mul.bf16x2` as `fma.bf16x2` with a -0 addend | None: the same bf16 bits; `narrow_bf16_parity` checks every input against the host values |
+| L2 read-ahead | Per-line prefetch replaces bulk prefetch; the expert read-ahead spreads its lines over the warp | None |
+
+DSpark's pick read the picked token from global memory after a barrier through a `__restrict__` pointer; on sm_86 the load
+was not ordered after the barrier and the drafter's next input took another candidate's row. It is now a volatile read
+(`inkling2_dspark_parity` "the pick's w1 row copied out").
+
+Development checks, one RTX 3090 at its 294 W power limit, the `NVFP4-MX8` pack, the whole model on the card:
+
+- `inkling2_kernels_parity`, `inkling2_dspark_parity`, `inkling2_prompt_parity`, `moe_mxfp8_test` and
+  `narrow_bf16_parity`: 0 failures.
+- Greedy decoding with drafting equals `--spec 1` on the prose and struct fixtures (200 tokens each).
+- The 15,806-token `prefill.ids` prompt reads in 4.06 s (about 3,900 tokens/s); its answer is coherent.
+
+After the Basalt 0.5.7 merge (INT8 caches, shared-KV MMA attention, peer and split modes, staging changes) none of the checks
+above has run again: the merge was built and tested on no machine yet. They, the frozen hashes in `inkling2_kernels_parity`
+and `inkling2_kv_int8_parity`, and LoopCD on the new decode path are open. In `inkling2_kernels_parity` the three frozen
+FP16/FP8 attention hashes do not match on sm_86. All other checks pass, and so do the QSA indexer kernels
+([QSA indexer](inkling2-options.md#qsa-indexer)).
+
+Open: decode-path PPL/KLD against the BF16 reference (`basalt-bench --quality`; no Inkling 2 base is built locally), the
+`NVFP4-DQ8` pack, experts in RAM, and two cards.
+
+## Qwen4-35B-A3B
+
+Amperite's own model on the `qwen4exp` path ([precision](qwen4-35b-a3b.md)). All `qwen4exp` decode, verify, draft, MoE tail
+(`down_sub8`), hyper-connection/router (`hc_fused`), `q80p_vhead`, `dec_gdn_rec`, and QSA attention (`qsa_dec_attn` at 8 and 12
+query heads per KV head, including `--batch` segments) kernels support this shape. Flash-Next's token ids are unchanged. Development
+check, one RTX 3090 at 350 W: PPL 7.368, KLD 0.02204 (same top-1 93.96%) against llama.cpp on the same GGUF (20 chunks); there is no
+BF16 base yet.
+
+## Overlay optimizations (`amperite/sm86/`)
+
+Additions kept entirely inside `amperite/` (twins in `amperite/sm86/`, tests in `amperite/tests/`) so upstream Basalt files stay untouched:
+
+| Area | Overlay | Numerics & parity |
+| --- | --- | --- |
+| Tokenizer segment LRU | `amperite/sm86/program/tokenizer/bpe.cpp` caches whole plain segments (`>=64` B) between special tokens / cuts | Bitwise identical; `tokenizer_seg_lru_test` and `tokenizer_test` pass |
+| Shadow-view & BurstEdit suffix drafter | `amperite/sm86/spec/suffix_drafter.cpp` adds JSON-escaped/diff shadow views and predicted-output AIMD cursor | Target verifies every draft; `suffix_shadow_burst_test` passes |
+| In-graph MoE verify mask & MTP override | `amperite/sm86/kernels/cuda/verify_moe_mask.cu` masks low-confidence draft rows' expert IDs; `BASALT_MTP_OVERRIDE` in `mtp/load.cpp` | Active rows unchanged; `verify_moe_mask_parity` passes on sm_86 |
+| `sm_86` prefill & decode kernels | `qsa_mid.cu` (enables `qsa_qproj_half` on `sm_86`, >=64 SMs), `native_bf16.cu` (`__ldg` + `PPT=5,6` reg-cached `2560`/`3072` paths), `hc_fp8_mix.cu` (128-bit `uint4` `__ldg` loads), `ms_experts.cu` (`NE=4` entry batching), `i8_gemm.cu` & `q8_gemm.cu` (2-producer-warp `cp.async.cg`), `exl3_kernels.cu` (1-block-ahead L1 tile prefetch + `__ldg`), `row_norm.cu` (128-bit `float4` `__ldg` aligned weight/input loads), `moe_mxfp8.cu` (`BASALT_MXFP8_F16_ACC=1` opt-in f16 MMA + k32 fp32 fold), plus standalone `sage_attn_sm86.cu`, `gdn_transposed_sm86.cu`, `small_m_bf16_gemv_sm86.cu`, `had128_reg_sm86.cu` | `qsa_mid_parity` bitwise OK; `bf16_gemv_parity` 0 failures; `hc_fp8_mix_parity` 0 mismatches (`max 1.12e-6`); `ms_gpu_parity` all ok; `i8_gemm_epilogue_test` 0 differ; `exl3_gpu_parity` & `row_norm_parity` pass; `inkling2_prompt_parity` `q8::gemm` checks pass; default `moe_mxfp8_test` passes (`max_down_rel 6.7e-6`); `sm86_kernels_parity` passes |
+| Offload & host memory | `wc_handoff.cu` (write-combined mapped host + `cuStreamWaitValue32`), `miss_burst_budget.hpp` (`BASALT_MISS_BURST_SWAPS=1` in `tiers.cpp`), `uva_embedding.cu`, `mapped_file.cpp` (`PrefetchVirtualMemory`), `page_cache_prewarm.hpp` | Bitwise identical; `offload_overlays_test` passes on sm_86 |
