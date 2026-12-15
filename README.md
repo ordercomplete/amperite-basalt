@@ -41,7 +41,25 @@
 
 ### Benchmarks on RTX 3090 (24 GB) / Бенчмарки на RTX 3090
 
-#### Qwen4-35B-A3B (Single GPU)
+#### Qwen4-35B-A3B (Single GPU, GPU1 — free, no monitors)
+
+| Test | Prompt Tokens | Prefill (t/s) | Decode (t/s) | Notes |
+|:---|---:|---:|---:|:---|
+| Short | 30 | 61.6 | 102.7 | baseline |
+| Medium | 46 | 38.8 | 168.7 | |
+| Long prompt | 97 | 44.3 | 228.5 | |
+| Very long | 113 | 25.9 | 229.4 | |
+| ~700 tok | 2523 | 5322 | — | prefill measurement |
+| ~1400 tok | 5023 | 6818 | — | prefill measurement |
+| ~2800 tok | 10023 | 7039 | — | prefill measurement |
+| ~5600 tok | 20023 | 7456 | — | prefill measurement |
+| ~8400 tok | 30023 | **7674** | — | **peak prefill** |
+
+**Peak decode: 229.4 t/s** | **Peak prefill: 7674 t/s** (30K token prompts)
+
+<sub>GPU1 — вільна карта без моніторів, найвища швидкість серед усіх трьох RTX 3090. Заміри: 2026-12-16, Basalt Qwen4-35B-A3B NVFP4.</sub>
+
+#### Qwen4-35B-A3B — External comparison (llama.cpp vs Amperite)
 
 | Model | Quant | Engine | Decode Avg | Think Decode | Prefill | VRAM |
 |:---|:---|:---|---:|---:|---:|---:|
