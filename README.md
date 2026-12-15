@@ -41,6 +41,8 @@
 
 ### Benchmarks on RTX 3090 (24 GB) / Бенчмарки на RTX 3090
 
+#### Qwen4-35B-A3B (Single GPU)
+
 | Model | Quant | Engine | Decode Avg | Think Decode | Prefill | VRAM |
 |:---|:---|:---|---:|---:|---:|---:|
 | Qwen4-35B-A3B | UD-IQ3_XXS | llama.cpp (MTP n2) | 151.5 t/s | 171.3 t/s | 4,609 t/s | 20.4 GB |
@@ -48,7 +50,15 @@
 | Qwen4-35B-A3B | UD-Q3_K_XL | llama.cpp (MTP n2) | 153.8 t/s | 189.0 t/s | 4,709 t/s | 22.4 GB |
 | Qwen4-35B-A3B | UD-Q3_K_XL | **Amperite (DFlash 2)** | **162.3 t/s (+6%)** | **253.8 t/s (+34%)** | **5,547 t/s (+57%)** | **23.6 GB + 0.9 GB RAM** |
 
-<sub>DeepSeek-V4.1-Flash on 2× RTX 3090: 62 t/s decode, 2000 t/s prefill. Sources: [llamaperf.com](https://llamaperf.com/gpu/rtx-3090), [Reddit r/LocalLLM](https://www.reddit.com/r/LocalLLM/comments/1yildj1/).</sub>
+#### Hy4-flash (Multi-GPU)
+
+| Model | Config | GPUs | Short | Medium | Long | Completion | Temp Avg | Power | Efficiency |
+|:---|:---|:---:|---:|---:|---:|---:|---:|---:|---:|
+| Hy4-flash NVFP4 | 2-GPU peer | 2 | 29.4 t/s | 32.4 t/s | 23.8 t/s | 44.7 t/s | 50.2 t/s | ~400 W | — |
+| Hy4-flash NVFP4 | 3-GPU peer | 3 | 48.4 t/s | 54.7 t/s | 36.1 t/s | 66.4 t/s | 69.7 t/s | 604 W | 0.094 tok/s/W |
+| **Приріст 3-GPU** | | | **+64.6%** | **+68.8%** | **+51.7%** | **+48.5%** | **+38.8%** | | |
+
+<sub>DeepSeek-V4.1-Flash on 2× RTX 3090: 62 t/s decode, 2000 t/s prefill. Sources: [llamaperf.com](https://llamaperf.com/gpu/rtx-3090), [Reddit r/LocalLLM](https://www.reddit.com/r/LocalLLM/comments/1yildj1/), internal benchmarks 2026-12-14.</sub>
 
 ---
 
