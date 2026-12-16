@@ -42,3 +42,12 @@ logs/
 # Config files with secrets
 *.env.local
 secrets/
+
+# Runtime files (PID, archives)
+*.pid
+*.tar.gz
+*.tar.gz.broken-*
+
+# Local build info (keep out of git)
+BUILD_INFO.md
+FINAL_GITHUB_INFO.md
