@@ -427,8 +427,83 @@ const BTChat = typeof document === "undefined" ? null : (function () {
     line.hidden = !on();
     line.textContent = on() ? t("chat.ctxLine", { n: `~${saltyTokens >= 1000 ? `${(saltyTokens / 1000).toFixed(1)}k` : saltyTokens}` }) : "";
     const model = BTBar.model();
-    root.querySelector(".mdl").textContent = model || t("chat.noModel");
+    const port = window.location.port || "80";
+    const modelLabel = model ? `${model} (:${port})` : t("chat.noModel");
+    root.querySelector(".mdl").textContent = modelLabel;
+    // Add server selector click handler
+    const mdlEl = root.querySelector(".mdl");
+    if (mdlEl && !mdlEl.hasAttribute("data-server-click")) {
+      mdlEl.setAttribute("data-server-click", "1");
+      mdlEl.style.cursor = "pointer";
+      mdlEl.title = "Click to switch server";
+      mdlEl.addEventListener("click", showServerMenu);
+    }
     usage();
+  }
+
+  // Server selector menu
+  let serversCache = null;
+  async function fetchServers() {
+    try {
+      const r = await fetch("/api/servers", { headers: auth() });
+      const j = await r.json();
+      serversCache = j.servers || [];
+      return serversCache;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function showServerMenu() {
+    fetchServers().then(servers => {
+      // Remove existing menu
+      const existing = document.querySelector(".server-menu");
+      if (existing) existing.remove();
+      
+      if (servers.length <= 1) return; // No need for menu
+      
+      const menu = document.createElement("div");
+      menu.className = "server-menu";
+      menu.innerHTML = servers.map(s => 
+        `<div class="server-item${s.current ? ' active' : ''}" data-port="${s.port}">
+          <span class="server-model">${s.model}</span>
+          <span class="server-port">:${s.port}</span>
+          ${s.current ? '<span class="server-current">✓</span>' : ''}
+        </div>`
+      ).join("");
+      
+      // Position near the model label
+      const mdlEl = root.querySelector(".mdl");
+      const rect = mdlEl.getBoundingClientRect();
+      menu.style.position = "fixed";
+      menu.style.top = `${rect.bottom + 4}px`;
+      menu.style.left = `${rect.left}px`;
+      
+      document.body.appendChild(menu);
+      
+      // Close on click outside
+      const closeMenu = (e) => {
+        if (!menu.contains(e.target)) {
+          menu.remove();
+          document.removeEventListener("click", closeMenu);
+        }
+      };
+      setTimeout(() => document.addEventListener("click", closeMenu), 0);
+      
+      // Handle server selection
+      menu.querySelectorAll(".server-item").forEach(item => {
+        item.addEventListener("click", () => {
+          const port = item.dataset.port;
+          const currentPort = window.location.port;
+          if (port !== currentPort) {
+            // Switch to different port
+            const newUrl = `${window.location.protocol}//${window.location.hostname}:${port}${window.location.pathname}${window.location.search}`;
+            window.location.href = newUrl;
+          }
+          menu.remove();
+        });
+      });
+    });
   }
 
   // one streamed response into `m`: text, reasoning and tool_calls by index; resolves to how it ended

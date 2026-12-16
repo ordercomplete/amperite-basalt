@@ -535,15 +535,18 @@ def make_handler(target: Service | Router):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if path in ("", "/api-monitor"):                # one shell serves both views; it is inert without the data, so it needs no key
-                body = (ROOT / "serve" / "web" / "index.html").read_bytes()
+            if path in ("", "/api-monitor", "/dashboard"):                # one shell serves both views; it is inert without the data, so it needs no key
+                if path == "/dashboard":
+                    body = (ROOT / "serve" / "web" / "dashboard.html").read_bytes()
+                else:
+                    body = (ROOT / "serve" / "web" / "index.html").read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if path == "/api/monitor":
+            elif path == "/api/monitor":
                 if not self._authorized():
                     return
                 q = parse_qs(urlsplit(self.path).query)
@@ -552,6 +555,9 @@ def make_handler(target: Service | Router):
                 if rid is not None and data is None:
                     return self._json(404, {"error": {"message": "request not found"}})
                 return self._json(200, data)
+            elif path == "/api/servers":
+                if self._authorized():
+                    self._servers()
             if path == "/metrics":
                 if self._authorized():
                     qs = parse_qs(urlsplit(self.path).query)
@@ -1612,7 +1618,7 @@ def make_handler(target: Service | Router):
             except ValueError as e:
                 raise ValueError(str(e).replace("response_format json_schema and json_object", "output_config.format json_schema")) from None
             req[GRAMMAR_KEY] = self._explicit_grammar(req, self.svc.grammar_for(
-                tools, req.get("tool_choice"), req.get("tools"), response_format))
+                tools, req.get("tools"), response_format))
             self.svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             self.svc.require_more_samplers(req)              # likewise a sampler the server was not started for
@@ -1636,10 +1642,10 @@ def make_handler(target: Service | Router):
                 for item in events:
                     if item is None:
                         self.wfile.write(b": keep-alive\n\n")
-                    else:
-                        name, e = item
-                        self.wfile.write(f"event: {name}\n".encode() + b"data: " +
-                                         json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
+                        continue
+                    name, e = item
+                    self.wfile.write(f"event: {name}\n".encode() + b"data: " +
+                                     json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
                     self.wfile.flush()
             except OSError:
                 cancel.set()
@@ -1650,6 +1656,69 @@ def make_handler(target: Service | Router):
             except ValueError as e:                          # engine ERR after the stream started
                 err = {"type": "error", "error": {"type": "api_error", "message": str(e)}}
                 self.wfile.write(b"event: error\ndata: " + json.dumps(err).encode() + b"\n\n")
+
+        def _servers(self):
+            """GET /api/servers: list all Basalt servers running on this machine (only Basalt, not llama-server)."""
+            import subprocess
+            import re
+            
+            servers = []
+            current_port = self.server.server_address[1]
+            
+            # Find all listening ports for python processes (Basalt servers)
+            try:
+                result = subprocess.run(
+                    ["ss", "-tlnp"],
+                    capture_output=True,
+                    text=True,
+                    timeout=2
+                )
+                
+                # Parse output for ports 8080-8100 range (common Basalt ports)
+                for line in result.stdout.split("\n"):
+                    match = re.search(r":(\d+)\s+.*users:\(\(\"python", line)
+                    if match:
+                        port = int(match.group(1))
+                        if 8080 <= port <= 8100:
+                            try:
+                                # Try to get model info from this server
+                                import urllib.request
+                                import json
+                                req = urllib.request.Request(f"http://localhost:{port}/v1/models", method="GET")
+                                with urllib.request.urlopen(req, timeout=1) as resp:
+                                    data = json.loads(resp.read().decode())
+                                    models = data.get("data", []) or data.get("models", [])
+                                    if models:
+                                        model_id = models[0].get("id", "unknown")
+                                        owned_by = models[0].get("owned_by", "")
+                                        # Only include Basalt servers (owned_by == "basalt")
+                                        if owned_by == "basalt":
+                                            servers.append({
+                                                "port": port,
+                                                "url": f"http://localhost:{port}",
+                                                "model": model_id,
+                                                "current": port == current_port
+                                            })
+                            except Exception:
+                                # Server not responding or not Basalt
+                                pass
+            except Exception:
+                pass
+            
+            # If no servers found, return current server
+            if not servers:
+                shown = router.shown()
+                servers.append({
+                    "port": current_port,
+                    "url": f"http://localhost:{current_port}",
+                    "model": shown.model if shown else "unknown",
+                    "current": True
+                })
+            
+            # Sort: current server first, then by port
+            servers.sort(key=lambda s: (not s["current"], s["port"]))
+            
+            self._json(200, {"servers": servers, "current": current_port})
 
     return Handler
 
