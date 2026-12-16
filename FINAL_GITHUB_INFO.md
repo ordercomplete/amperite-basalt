@@ -304,24 +304,30 @@ curl http://localhost:8089/v1/chat/completions \
 ### Hy4-flash на 2 картах (GPU1+GPU2) — ПОТОЧНІ РЕЗУЛЬТАТИ
 **Статус:** ✅ Виконано (див. вище в розділі "Результати випробувань")
 
-### Hy4-flash на 3 картах (GPU0+GPU1+GPU2) — ОЧІКУЄТЬСЯ
-**Статус:** ⏳ Планується
+### Hy4-flash на 3 картах (GPU0+GPU1+GPU2) — ВИКОНАНО
+**Статус:** ✅ Виконано (2026-12-14, порт 8092)
 
 **Конфігурація:**
 ```json
 {
-  "models": [{"model": "Hy4-flash-NVFP4.basalt", "gpu": "0,1,2", "gpu-mode": "peer", "kv": "fp8", "max-context": 262144}],
+  "models": [{"model": "Hy4-flash-NVFP4.basalt", "gpu": "1,0,2", "gpu-mode": "peer", "kv": "fp8", "max-context": 262144}],
   "engine": {"resident-experts": true, "resident-budget-gib": 64},
   "server": {"port": 8092}
 }
 ```
 
-**Очікувані результати:**
-- Короткі запити: ~35-40 tok/s
-- Середні запити: ~40-45 tok/s
-- Довгі запити: ~60-70 tok/s (з DFly2)
+**Результати (benchmarks/results/hy4-3gpu-newbuild.json):**
+- Short tests avg: 48.4 tok/s
+- Medium (200 tok): 54.7 tok/s
+- Long (150 tok): 36.1 tok/s
+- Completion avg: 66.4 tok/s
+- Temp 1.0: 75.8 tok/s (peak)
+- Power: 604 W
+- Efficiency: 0.094 tok/s/W
 
-**Примітка:** 3 карти дадуть більше VRAM для expert cache, але peer mode на 3 картах може бути менш ефективним ніж на 2.
+**Порівняння з 2-GPU:** +48.5% completion speed
+
+**Примітка:** 3 карти дають більше VRAM для expert cache; peer mode на 3 картах показав вищу ефективність ніж на 2.
 
 ### Старі тести (до оновлення збірки)
 **Статус:** ⏳ Буде додано після виконання
@@ -464,7 +470,7 @@ amperite/
 
 ### Поточна версія
 - **Код:** v0.7.3 (commit 34a5541)
-- **Бінарник:** v0.2.1 (CMakeLists не оновлено)
+- **Бінарник:** v0.7.3 (CMakeLists оновлено 2026-12-16)
 - **Статус:** STABLE, production-ready
 
 ### План оновлень
