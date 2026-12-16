@@ -47,6 +47,10 @@ secrets/
 *.pid
 *.tar.gz
 *.tar.gz.broken-*
+*.broken-*
+*.bak-*
+*.backup-*
+*.pre-*
 
 # Local build info (keep out of git)
 BUILD_INFO.md
