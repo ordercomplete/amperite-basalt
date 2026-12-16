@@ -481,8 +481,10 @@ const BTChat = typeof document === "undefined" ? null : (function () {
       
       document.body.appendChild(menu);
       
-      // Close on click outside
+      // Close on click outside - use named function for proper removal
       const closeMenu = (e) => {
+        // Don't close if clicking on the model label itself
+        if (e.target.closest(".mdl")) return;
         if (!menu.contains(e.target)) {
           menu.remove();
           document.removeEventListener("click", closeMenu);
@@ -492,7 +494,8 @@ const BTChat = typeof document === "undefined" ? null : (function () {
       
       // Handle server selection
       menu.querySelectorAll(".server-item").forEach(item => {
-        item.addEventListener("click", () => {
+        item.addEventListener("click", (e) => {
+          e.stopPropagation(); // Prevent closeMenu from firing
           const port = item.dataset.port;
           const currentPort = window.location.port;
           if (port !== currentPort) {
@@ -501,6 +504,7 @@ const BTChat = typeof document === "undefined" ? null : (function () {
             window.location.href = newUrl;
           }
           menu.remove();
+          document.removeEventListener("click", closeMenu);
         });
       });
     });
