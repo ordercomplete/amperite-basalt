@@ -4,7 +4,7 @@
 
 **High-throughput MoE inference for NVIDIA Ampere (`sm_86`) — forked from [Basalt](https://github.com/jesdga95/basalt).**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE_COMPLETE_FULL.md)
 ![CUDA 13](https://img.shields.io/badge/CUDA-13-76b900?style=flat-square&logo=nvidia&logoColor=white)
 ![Ampere sm_86](https://img.shields.io/badge/Arch-Ampere%20sm__86-76b900?style=flat-square)
 ![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20Windows%20x64-475569?style=flat-square)
@@ -197,6 +197,6 @@ python3 amperite/drift.py --bump    # record the reconciled upstream commit
 
 ## Credits & License
 
-Built on [Basalt](https://github.com/jesdga95/basalt) (MIT, forked via [Adamant](https://github.com/nixcat-dev/adamant) and [Strata](https://github.com/Niko1221/Strata)), with kernels and methods adapted from [ggml / llama.cpp](https://github.com/ggml-org/llama.cpp), [Infernix](https://github.com/Wallawalla47/Infernix), [NInfer](https://github.com/Neroued/ninfer), [QTIP](https://arxiv.org/abs/2406.11235) / [exllamav3](https://github.com/turboderp-org/exllamav3), [MS (Mad Shift)](https://doi.org/10.5281/zenodo.24145285), and [LoopCD](https://arxiv.org/abs/2610.02185). See [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and [LICENSE](LICENSE) (MIT).
+Built on [Basalt](https://github.com/jesdga95/basalt) (MIT, forked via [Adamant](https://github.com/nixcat-dev/adamant) and [Strata](https://github.com/Niko1221/Strata)), with kernels and methods adapted from [ggml / llama.cpp](https://github.com/ggml-org/llama.cpp), [Infernix](https://github.com/Wallawalla47/Infernix), [NInfer](https://github.com/Neroued/ninfer), [QTIP](https://arxiv.org/abs/2406.11235) / [exllamav3](https://github.com/turboderp-org/exllamav3), [MS (Mad Shift)](https://doi.org/10.5281/zenodo.24145285), and [LoopCD](https://arxiv.org/abs/2610.02185). See [LICENSE_COMPLETE_FULL.md](LICENSE_COMPLETE_FULL.md) for complete licensing documentation.
 
-**Model weights are not distributed in this repository.** Each model pack is downloaded separately from Hugging Face and keeps its own license: Qwen4-35B-A3B (Apache-2.0), DeepSeek-V4.1 (MIT), ERNIE-5.5-Flash (Apache-2.0), Hy4-flash-Basalt (Tencent HY License 1.0), Qwen3.8-Flash-Next-Basalt (Qwen Community License 1.0). The MIT license above covers the code of this repository only, not the model weights.
+**Model weights are not distributed in this repository.** Each model pack is downloaded separately from Hugging Face and keeps its own license: Qwen4-35B-A3B (Apache-2.0), DeepSeek-V4.1 (MIT), ERNIE-5.5-Flash (Apache-2.0), Hy4-flash-Basalt (Tencent HY License 1.0), Qwen3.8-Flash-Next-Basalt (Qwen Community License 1.0). The MIT license covers the code of this repository only, not the model weights.
