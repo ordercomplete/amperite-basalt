@@ -16,15 +16,24 @@
 body.split-view {
   display: flex !important;
   flex-direction: row;
+  flex-wrap: wrap;
   height: 100vh;
   overflow: hidden;
+}
+
+/* Topbar stays on top, full width */
+body.split-view header.top {
+  width: 100%;
+  order: -1;
+  flex: 0 0 auto;
 }
 
 body.split-view #view-console {
   flex: 1;
   order: 2;
   overflow-y: auto;
-  min-width: 0; /* Fix flex shrinking */
+  min-width: 0;
+  height: calc(100vh - 50px);
 }
 
 body.split-view #chat {
@@ -33,8 +42,7 @@ body.split-view #chat {
   flex: 0 0 50%;
   width: 50% !important;
   max-width: 50% !important;
-  height: 100vh !important;
-  max-height: 100vh !important;
+  height: calc(100vh - 50px) !important;
   border-right: 2px solid var(--border, #333);
   overflow: hidden;
   display: flex;
@@ -46,9 +54,9 @@ body.split-view #chat:not(.open) {
   display: none !important;
 }
 
-body.split-view #view-console {
+body.split-view #view-console:has(+ #chat:not(.open)),
+body.split-view #chat:not(.open) ~ #view-console {
   flex: 1 !important;
-  order: 1 !important;
 }
 
 /* Fix chat input area overflow */
@@ -87,16 +95,11 @@ body.split-view #chat .clog {
   flex: 1;
   overflow-y: auto;
   min-height: 0;
-  max-height: calc(100vh - 100px);
+  max-height: calc(100vh - 150px);
   padding-bottom: 80px;
 }
 
 /* Fix chat container height */
-body.split-view #chat {
-  height: 100vh !important;
-  max-height: 100vh !important;
-}
-
 body.split-view #chat .cwrap {
   display: flex;
   flex-direction: column;
@@ -104,32 +107,7 @@ body.split-view #chat .cwrap {
   max-height: 100%;
 }
 
-/* Fix monitor panel layout when compressed */
-body.split-view .hero {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-body.split-view .hero .col {
-  width: 100%;
-}
-
-body.split-view .hd {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-body.split-view .v {
-  font-size: 2em;
-  line-height: 1.2;
-}
-
-body.split-view .top {
-  display: none !important;
-}
-
+/* Hide footers in split-view */
 body.split-view #foot-console,
 body.split-view #foot-requests {
   display: none !important;
