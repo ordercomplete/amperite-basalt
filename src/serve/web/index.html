@@ -11,6 +11,40 @@
 <link rel="preload" href="fonts/geist-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-mono-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="web/app.css">
+<style>
+/* Split-view mode: chat left, monitor right */
+body.split-view {
+  display: flex !important;
+  flex-direction: row;
+  height: 100vh;
+  overflow: hidden;
+}
+
+body.split-view #view-console {
+  flex: 1;
+  order: 2;
+  overflow-y: auto;
+}
+
+body.split-view #chat {
+  position: relative !important;
+  order: 1;
+  flex: 1;
+  width: 50% !important;
+  max-width: 50% !important;
+  height: 100vh !important;
+  border-right: 2px solid var(--border, #333);
+}
+
+body.split-view .top {
+  display: none !important;
+}
+
+body.split-view #foot-console,
+body.split-view #foot-requests {
+  display: none !important;
+}
+</style>
 <script src="web/i18n-en.js"></script>
 <script src="web/i18n-es.js"></script>
 <script src="web/i18n-ru.js"></script>
@@ -28,6 +62,33 @@
 <script defer src="web/shell.js"></script>
 </head>
 <body>
+
+<script>
+// Split-view toggle: restore state on load
+document.addEventListener('DOMContentLoaded', () => {
+  if (localStorage.getItem('basalt.splitView') === 'true') {
+    document.body.classList.add('split-view');
+    // Open chat if in split-view mode
+    if (typeof BTChat !== 'undefined' && BTChat.toggle && !BTChat.isOpen()) {
+      BTChat.toggle();
+    }
+  }
+});
+
+// Toggle function (called from topbar button)
+function toggleSplitView() {
+  document.body.classList.toggle('split-view');
+  const isSplit = document.body.classList.contains('split-view');
+  localStorage.setItem('basalt.splitView', isSplit);
+  
+  // Open/close chat based on mode
+  if (typeof BTChat !== 'undefined' && BTChat.toggle) {
+    if (isSplit && !BTChat.isOpen()) {
+      BTChat.toggle();
+    }
+  }
+}
+</script>
 
 <header class="top" id="top"></header>
 
